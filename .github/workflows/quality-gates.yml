@@ -144,6 +144,7 @@ jobs:
               PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/deployment-candidate.test.py
               PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/ssh-entry.test.py
               PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/deploy-admission.test.py
+              PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/production-recovery.test.py
               PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/deploy-dispatch.test.py
               PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/host-release-state.test.py
               PYTHONDONTWRITEBYTECODE=1 python3 scripts/test/host-compose.test.py
