@@ -1,0 +1,15 @@
+{
+  "name": "Apex first production recovery approval",
+  "on": {"workflow_dispatch": {}},
+  "permissions": {"contents": "read"},
+  "jobs": {
+    "approve-production-recovery": {
+      "name": "approve-production-recovery",
+      "if": "${{ github.repository == 'Xynes-Studio/xynes-infra' && github.ref == 'refs/heads/main' && github.ref_protected && github.event_name == 'workflow_dispatch' && github.run_attempt == 1 }}",
+      "runs-on": "ubuntu-24.04",
+      "timeout-minutes": 5,
+      "environment": "prod",
+      "steps": [{"name": "Record approval for the existing production attempt", "run": "printf '%s\\n' 'Independent recovery approval recorded for production run 46807631075'"}]
+    }
+  }
+}
