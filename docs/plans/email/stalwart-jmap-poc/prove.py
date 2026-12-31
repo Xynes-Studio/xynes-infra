@@ -920,8 +920,9 @@ def run(args: argparse.Namespace) -> int:
     token = f"MAIL-01 {run_id}"
 
     try:
-        fixture.up()
+        # A partial startup still owns disposable resources and requires cleanup.
         started = True
+        fixture.up()
         ports = {
             "a_http": fixture.port("host-proxy", 18080),
             "a_smtp": fixture.port("host-proxy", 18025),
@@ -1241,11 +1242,6 @@ def run(args: argparse.Namespace) -> int:
     except Exception as exc:  # Do not serialize unknown exception text; it could contain sensitive data.
         evidence.record("runner aborted", False, reason=f"unexpected {type(exc).__name__}")
     finally:
-        if args.evidence:
-            output = Path(args.evidence).resolve()
-            output.parent.mkdir(parents=True, exist_ok=True)
-            output.write_text(json.dumps(evidence.document(completed), indent=2) + "\n", encoding="utf-8")
-            print(f"Redacted evidence: {output}")
         if started and not args.keep:
             try:
                 fixture.down()
@@ -1258,6 +1254,15 @@ def run(args: argparse.Namespace) -> int:
                 f"Fixture retained for debugging. Remove with: docker compose --project-name {project} "
                 f"--file {directory / 'compose.yml'} down --volumes --remove-orphans"
             )
+        # Evidence failures must not skip teardown, and cleanup failures belong in the JSON.
+        if args.evidence:
+            try:
+                output = Path(args.evidence).resolve()
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(json.dumps(evidence.document(completed), indent=2) + "\n", encoding="utf-8")
+                print(f"Redacted evidence: {output}")
+            except OSError as exc:
+                evidence.record("evidence output", False, reason=f"write failed ({type(exc).__name__})")
     return 1 if evidence.failed or not completed else 0
 
 

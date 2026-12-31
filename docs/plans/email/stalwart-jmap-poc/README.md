@@ -32,10 +32,11 @@ The runner generates synthetic credentials in memory, prints only check names an
 
 For debugging only, `--keep` leaves the uniquely named Compose project running. Remove it afterward with the printed command. Do not use `--keep` for the normal proof or CI path.
 
-Compile-check without starting Docker:
+Compile-check and exercise failure-path cleanup without starting Docker:
 
 ```bash
-python3 -m py_compile prove.py
+python3 -m py_compile prove.py test_prove.py
+python3 -m unittest discover -s . -p 'test_*.py'
 ```
 
 ## Coverage
