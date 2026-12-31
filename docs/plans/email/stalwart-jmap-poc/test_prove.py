@@ -73,5 +73,46 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(cleanup["result"], "fail")
 
 
+class DeliveryStatusTests(unittest.TestCase):
+    def dsn(self, status="5.1.1", recipient="member@workspace-a.test", message_id="<suspended-probe@sink.test>"):
+        return (
+            "Content-Type: multipart/report; report-type=delivery-status\r\n"
+            f"Final-Recipient: rfc822; {recipient}\r\n"
+            f"Status: {status}\r\n"
+            f"Message-ID: {message_id}\r\n"
+        ).encode("utf-8")
+
+    def test_permanent_correlated_dsn_returns_status(self):
+        self.assertEqual(
+            prove.permanent_dsn_status(self.dsn(), "member@workspace-a.test", "<suspended-probe@sink.test>"),
+            "5.1.1",
+        )
+
+    def test_delay_notification_is_not_permanent(self):
+        self.assertIsNone(
+            prove.permanent_dsn_status(
+                self.dsn(status="4.4.1"), "member@workspace-a.test", "<suspended-probe@sink.test>"
+            )
+        )
+
+    def test_unrelated_message_id_is_rejected(self):
+        self.assertIsNone(
+            prove.permanent_dsn_status(
+                self.dsn(message_id="<unrelated@sink.test>"),
+                "member@workspace-a.test",
+                "<suspended-probe@sink.test>",
+            )
+        )
+
+    def test_unrelated_recipient_is_rejected(self):
+        self.assertIsNone(
+            prove.permanent_dsn_status(
+                self.dsn(recipient="other@workspace-a.test"),
+                "member@workspace-a.test",
+                "<suspended-probe@sink.test>",
+            )
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

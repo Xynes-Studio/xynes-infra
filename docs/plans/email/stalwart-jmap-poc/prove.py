@@ -755,6 +755,24 @@ def sink_messages(api_port: int) -> list[dict[str, Any]]:
     return [message for message in messages if isinstance(message, dict)]
 
 
+def sink_message_raw(api_port: int, message_id: str) -> bytes:
+    result = http_request(
+        "GET",
+        f"http://127.0.0.1:{api_port}/api/v1/message/{urllib.parse.quote(message_id, safe='')}/raw",
+    )
+    if result.status != 200:
+        raise ProofError(f"SMTP sink message returned HTTP {result.status}")
+    return result.body
+
+
+def permanent_dsn_status(raw: bytes, recipient: str, original_message_id: str) -> str | None:
+    """Match a permanent DSN only when it identifies this recipient and probe."""
+    if original_message_id.encode("ascii") not in raw or recipient.encode("utf-8").lower() not in raw.lower():
+        return None
+    match = re.search(rb"(?im)^Status:[ \t]*(5\.\d{1,3}\.\d{1,3})[ \t]*\r?$", raw)
+    return match.group(1).decode("ascii") if match else None
+
+
 def wait_for_sink(api_port: int, subject: str) -> dict[str, Any]:
     def find() -> dict[str, Any] | None:
         for message in sink_messages(api_port):
@@ -1194,7 +1212,10 @@ def run(args: argparse.Namespace) -> int:
         # Recipient lookups can be negatively/positively cached independently of auth.
         reload_settings(management_a, negative_cache=True)
         suspended_subject = f"Suspended {token}"
-        baseline_sink_count = len(sink_messages(ports["sink_api"]))
+        suspended_message_id = f"<suspended-{run_id}@sink.test>"
+        baseline_sink_ids = {
+            message["ID"] for message in sink_messages(ports["sink_api"]) if isinstance(message.get("ID"), str)
+        }
         suspended_inbound_code: int | None = None
         try:
             inject_smtp(
@@ -1202,7 +1223,7 @@ def run(args: argparse.Namespace) -> int:
                 "external@sink.test",
                 email_a,
                 suspended_subject,
-                f"<suspended-{run_id}@sink.test>",
+                suspended_message_id,
             )
         except smtplib.SMTPRecipientsRefused as exc:
             recipients = exc.recipients
@@ -1210,21 +1231,28 @@ def run(args: argparse.Namespace) -> int:
                 code = next(iter(recipients.values()))[0]
                 suspended_inbound_code = int(code)
         immediate_rejection = suspended_inbound_code is not None and 500 <= suspended_inbound_code < 600
-        dsn_observed = False
+        dsn_status: str | None = None
         if not immediate_rejection:
-            def delivery_failure_notification() -> bool | None:
-                if len(sink_messages(ports["sink_api"])) > baseline_sink_count:
-                    return True
+            def delivery_failure_notification() -> str | None:
+                for message in sink_messages(ports["sink_api"]):
+                    sink_id = message.get("ID")
+                    if not isinstance(sink_id, str) or sink_id in baseline_sink_ids:
+                        continue
+                    raw = sink_message_raw(ports["sink_api"], sink_id)
+                    status = permanent_dsn_status(raw, email_a, suspended_message_id)
+                    if status:
+                        return status
                 return None
 
-            wait_until("permanent delivery failure notification", delivery_failure_notification, timeout=45)
-            dsn_observed = True
+            dsn_status = wait_until("permanent delivery failure notification", delivery_failure_notification, timeout=45)
         evidence.require(
-            immediate_rejection or dsn_observed,
+            immediate_rejection or dsn_status is not None,
             "suspended mailbox rejects inbound delivery permanently",
             smtpStatus=suspended_inbound_code,
             rejectionStage="SMTP RCPT" if immediate_rejection else "post-queue delivery with DSN",
             immediateRcptRejection=immediate_rejection,
+            dsnStatus=dsn_status,
+            dsnCorrelated=dsn_status is not None,
         )
 
         management_a.call(
