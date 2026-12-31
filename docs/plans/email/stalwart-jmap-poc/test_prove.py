@@ -41,6 +41,22 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(result, 1)
         fixture.down.assert_called_once_with()
 
+    def test_keep_prints_cleanup_command_with_required_placeholders(self):
+        fixture = Mock()
+        fixture.up.side_effect = prove.ProofError("partial startup")
+        args = argparse.Namespace(evidence=None, keep=True)
+        output = io.StringIO()
+        with patch.object(prove, "ComposeFixture", return_value=fixture):
+            with contextlib.redirect_stdout(output):
+                result = prove.run(args)
+
+        self.assertEqual(result, 1)
+        fixture.down.assert_not_called()
+        command = output.getvalue()
+        self.assertIn("STALWART_RECOVERY_ADMIN_A='admin:{PLAIN}cleanup'", command)
+        self.assertIn("STALWART_RECOVERY_ADMIN_B='admin:{PLAIN}cleanup'", command)
+        self.assertIn("down --volumes --remove-orphans", command)
+
     def test_cleanup_failure_is_recorded_in_evidence(self):
         fixture = Mock()
         fixture.port.side_effect = prove.ProofError("stop after startup")

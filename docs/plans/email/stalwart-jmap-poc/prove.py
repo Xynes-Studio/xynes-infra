@@ -905,6 +905,15 @@ def image_digests(image: str) -> list[str]:
     return [value for value in values if isinstance(value, str)]
 
 
+def manual_cleanup_command(directory: Path, project: str) -> str:
+    return (
+        "STALWART_RECOVERY_ADMIN_A='admin:{PLAIN}cleanup' "
+        "STALWART_RECOVERY_ADMIN_B='admin:{PLAIN}cleanup' "
+        f"docker compose --project-name {project} --file {directory / 'compose.yml'} "
+        "down --volumes --remove-orphans"
+    )
+
+
 def run(args: argparse.Namespace) -> int:
     directory = Path(__file__).resolve().parent
     run_id = f"mail01-{uuid.uuid4().hex[:12]}"
@@ -915,6 +924,7 @@ def run(args: argparse.Namespace) -> int:
     password_b = secrets.token_urlsafe(24)
     evidence = Evidence(run_id)
     fixture = ComposeFixture(directory, project, recovery_a, recovery_b)
+    cleanup_command = manual_cleanup_command(directory, project)
     started = False
     completed = False
     token = f"MAIL-01 {run_id}"
@@ -1248,12 +1258,9 @@ def run(args: argparse.Namespace) -> int:
                 print("Disposable Compose project and volumes removed.")
             except ProofError:
                 evidence.record("cleanup", False)
-                print(f"FAIL  cleanup required: docker compose --project-name {project} down --volumes --remove-orphans")
+                print(f"FAIL  cleanup required: {cleanup_command}")
         elif started:
-            print(
-                f"Fixture retained for debugging. Remove with: docker compose --project-name {project} "
-                f"--file {directory / 'compose.yml'} down --volumes --remove-orphans"
-            )
+            print(f"Fixture retained for debugging. Remove with: {cleanup_command}")
         # Evidence failures must not skip teardown, and cleanup failures belong in the JSON.
         if args.evidence:
             try:
