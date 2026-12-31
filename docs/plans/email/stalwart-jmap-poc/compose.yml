@@ -1,0 +1,77 @@
+services:
+  stalwart-a:
+    image: stalwartlabs/stalwart:v1.4.0
+    init: true
+    hostname: mail.workspace-a.test
+    environment:
+      STALWART_RECOVERY_ADMIN: ${STALWART_RECOVERY_ADMIN_A:?run via prove.py}
+    volumes:
+      - stalwart-a-etc:/etc/stalwart
+      - stalwart-a-data:/var/lib/stalwart
+    depends_on:
+      - smtp-sink
+    networks:
+      - mail01
+
+  stalwart-b:
+    image: stalwartlabs/stalwart:v1.4.0
+    init: true
+    hostname: mail.workspace-b.test
+    environment:
+      STALWART_RECOVERY_ADMIN: ${STALWART_RECOVERY_ADMIN_B:?run via prove.py}
+    volumes:
+      - stalwart-b-etc:/etc/stalwart
+      - stalwart-b-data:/var/lib/stalwart
+    depends_on:
+      - smtp-sink
+    networks:
+      - mail01
+
+  smtp-sink:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_MAX_MESSAGES: "100"
+      MP_SMTP_AUTH_ACCEPT_ANY: "0"
+    networks:
+      - mail01
+
+  host-proxy:
+    image: alpine/socat:1.8.1.3
+    init: true
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        socat TCP4-LISTEN:18080,fork,reuseaddr TCP4:stalwart-a:8080 &
+        socat TCP4-LISTEN:18025,fork,reuseaddr TCP4:stalwart-a:25 &
+        socat TCP4-LISTEN:18465,fork,reuseaddr TCP4:stalwart-a:465 &
+        socat TCP4-LISTEN:28080,fork,reuseaddr TCP4:stalwart-b:8080 &
+        socat TCP4-LISTEN:28025,fork,reuseaddr TCP4:stalwart-b:25 &
+        socat TCP4-LISTEN:28465,fork,reuseaddr TCP4:stalwart-b:465 &
+        socat TCP4-LISTEN:38025,fork,reuseaddr TCP4:smtp-sink:8025 &
+        wait
+    ports:
+      - "127.0.0.1::18080"
+      - "127.0.0.1::18025"
+      - "127.0.0.1::18465"
+      - "127.0.0.1::28080"
+      - "127.0.0.1::28025"
+      - "127.0.0.1::28465"
+      - "127.0.0.1::38025"
+    depends_on:
+      - stalwart-a
+      - stalwart-b
+      - smtp-sink
+    networks:
+      - mail01
+      - host-access
+
+networks:
+  mail01:
+    internal: true
+  host-access:
+
+volumes:
+  stalwart-a-etc:
+  stalwart-a-data:
+  stalwart-b-etc:
+  stalwart-b-data:
