@@ -2,7 +2,7 @@
 
 **Date** · 2026-12-30
 
-**Story** · [MAIL-01 · Prove Stalwart mailbox access](08-2027-mail-agent-stories/01-provider-and-foundation.md#mail-01-prove-stalwart-mailbox-access)
+**Story** · MAIL-01 · Prove Stalwart mailbox access. The agent backlog is reviewed separately in planning PR #31.
 
 **Result** · Local acceptance evidence passed twice, 23/23 checks in each run. Production hosting, shared-provider tenancy, OIDC, and Internet delivery remain open.
 
